@@ -35,6 +35,7 @@ class AuthBothScreens extends StatefulWidget {
 class _AuthBothScreensState extends State<AuthBothScreens> {
   final _loginFormKey = GlobalKey<FormState>();
   final _registerFormKey = GlobalKey<FormState>();
+  bool _showRegister = false;
 
   void _submit(GlobalKey<FormState> formKey) {
     if (!formKey.currentState!.validate()) return;
@@ -43,14 +44,14 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
 
   Widget _buildLoginCard() {
     return _AuthCard(
-      title: 'Login',
-      subtitle: 'Sign in to your account',
+      title: 'Welcome to',
+      subtitle: 'Login Page',
       form: Form(
         key: _loginFormKey,
         child: Column(
           children: [
             const _AuthTextField(
-              label: 'Address',
+              label: 'Email',
               icon: Icons.alternate_email_rounded,
               keyboardType: TextInputType.emailAddress,
             ),
@@ -69,8 +70,8 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
 
   Widget _buildRegisterCard() {
     return _AuthCard(
-      title: 'Register',
-      subtitle: 'Create your account',
+      title: 'Welcome to',
+      subtitle: 'Register Page',
       form: Form(
         key: _registerFormKey,
         child: Column(
@@ -81,7 +82,12 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
             ),
             const SizedBox(height: 18),
             const _AuthTextField(
-              label: 'Address',
+              label: 'Username',
+              icon: Icons.account_circle_outlined,
+            ),
+            const SizedBox(height: 18),
+            const _AuthTextField(
+              label: 'Email',
               icon: Icons.alternate_email_rounded,
               keyboardType: TextInputType.emailAddress,
             ),
@@ -118,10 +124,6 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 760;
-              final loginCard = _buildLoginCard();
-              final registerCard = _buildRegisterCard();
-
               return SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
@@ -129,7 +131,7 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
                 ),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1120),
+                    constraints: const BoxConstraints(maxWidth: 520),
                     child: Column(
                       children: [
                         const Icon(
@@ -157,20 +159,32 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
                           ),
                         ),
                         const SizedBox(height: 30),
-                        if (isWide)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(child: loginCard),
-                              const SizedBox(width: 24),
-                              Expanded(child: registerCard),
-                            ],
-                          )
-                        else ...[
-                          loginCard,
-                          const SizedBox(height: 20),
-                          registerCard,
-                        ],
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(
+                              value: 'login',
+                              label: Text('Login'),
+                              icon: Icon(Icons.login_rounded),
+                            ),
+                            ButtonSegment(
+                              value: 'register',
+                              label: Text('Register'),
+                              icon: Icon(Icons.person_add_alt_1_rounded),
+                            ),
+                          ],
+                          selected: {_showRegister ? 'register' : 'login'},
+                          onSelectionChanged: (selection) {
+                            setState(() {
+                              _showRegister = selection.first == 'register';
+                            });
+                          },
+                          showSelectedIcon: false,
+                          expandedInsets: EdgeInsets.zero,
+                        ),
+                        const SizedBox(height: 20),
+                        _showRegister
+                            ? _buildRegisterCard()
+                            : _buildLoginCard(),
                       ],
                     ),
                   ),
@@ -214,6 +228,15 @@ class _AuthCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Center(
+            child: Image.asset(
+              'lib/assets/east_africa_university_logo-removebg-preview.png',
+              width: 176,
+              height: 84,
+              fit: BoxFit.contain,
+            ),
+          ),
+          const SizedBox(height: 16),
           Text(
             title,
             style: const TextStyle(
