@@ -1,7 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
 
 void main() async {
@@ -44,91 +44,112 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
   final _loginFormKey = GlobalKey<FormState>();
   final _registerFormKey = GlobalKey<FormState>();
   bool _showRegister = false;
-  bool _isLoading = false;
+  bool _loading = false;
 
   // Login controllers
-  final _loginEmailController = TextEditingController();
-  final _loginPasswordController = TextEditingController();
+  final _loginEmail = TextEditingController();
+  final _loginPassword = TextEditingController();
 
   // Register controllers
-  final _fullNameController = TextEditingController();
-  final _usernameController = TextEditingController();
-  final _registerEmailController = TextEditingController();
-  final _registerPasswordController = TextEditingController();
+  final _fullName = TextEditingController();
+  final _username = TextEditingController();
+  final _regEmail = TextEditingController();
+  final _regPassword = TextEditingController();
 
   @override
   void dispose() {
-    _loginEmailController.dispose();
-    _loginPasswordController.dispose();
-    _fullNameController.dispose();
-    _usernameController.dispose();
-    _registerEmailController.dispose();
-    _registerPasswordController.dispose();
+    _loginEmail.dispose();
+    _loginPassword.dispose();
+    _fullName.dispose();
+    _username.dispose();
+    _regEmail.dispose();
+    _regPassword.dispose();
     super.dispose();
   }
 
-  void _showSnackBar(String message) {
+  void _msg(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _submit(GlobalKey<FormState> formKey) async {
-    if (!formKey.currentState!.validate() || _isLoading) return;
-
-    setState(() => _isLoading = true);
-
-    try {
-      final isRegister = formKey == _registerFormKey;
-
-      if (isRegister) {
-        final fullName = _fullNameController.text.trim();
-        final username = _usernameController.text.trim();
-        final email = _registerEmailController.text.trim();
-        final password = _registerPasswordController.text.trim();
-
-        // 1. Create account in Firebase Authentication
-        final credential =
-            await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-
-        final uid = credential.user!.uid;
-
-        // 2. Save user profile data in Cloud Firestore ("users" collection)
-        await FirebaseFirestore.instance.collection('users').doc(uid).set({
-          'uid': uid,
-          'fullName': fullName,
-          'username': username,
-          'email': email,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-
-        _showSnackBar('Registration successful! Data saved to Firebase.');
-      } else {
-        final email = _loginEmailController.text.trim();
-        final password = _loginPasswordController.text.trim();
-
-        // 3. Sign in existing user with Firebase Authentication
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-
-        _showSnackBar('Login successful!');
-      }
-    } on FirebaseAuthException catch (e) {
-      _showSnackBar(e.message ?? 'Authentication failed (${e.code}).');
-    } catch (e) {
-      _showSnackBar('Error: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+  String _authError(String code) {
+    switch (code) {
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Email ama password waa khalad.';
+      case 'email-already-in-use':
+        return 'Email-kan hore ayaa loo isticmaalay.';
+      case 'weak-password':
+        return 'Password-ku aad buu u liitaa (ugu yaraan 6 xaraf).';
+      case 'invalid-email':
+        return 'Email-ku sax ma aha.';
+      case 'network-request-failed':
+        return 'Internet-ka hubi, xiriirka waa go\'an yahay.';
+      case 'too-many-requests':
+        return 'Isku dayo badan. Fadlan dib u day wax yar ka dib.';
+      default:
+        return 'Khalad ayaa dhacay: $code';
     }
   }
+
+  Future<void> _login() async {
+    if (!_loginFormKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: _loginEmail.text.trim(),
+        password: _loginPassword.text,
+      );
+      _msg('Si guul leh ayaad u gashay!');
+     
+    } on FirebaseAuthException catch (e) {
+      _msg(_authError(e.code));
+    } catch (e) {
+      _msg('Khalad ayaa dhacay: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _register() async {
+    if (!_registerFormKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+    try {
+      final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: _regEmail.text.trim(),
+        password: _regPassword.text,
+      );
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(cred.user!.uid)
+          .set({
+        'fullName': _fullName.text.trim(),
+        'username': _username.text.trim(),
+        'email': _regEmail.text.trim(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      _fullName.clear();
+      _username.clear();
+      _regEmail.clear();
+      _regPassword.clear();
+      _msg('Akoonka waa la abuuray!');
+     
+    } on FirebaseAuthException catch (e) {
+      _msg(_authError(e.code));
+    } on FirebaseException catch (e) {
+      _msg('Xogta lama keydin karin: ${e.message ?? e.code}');
+    } catch (e) {
+      _msg('Khalad ayaa dhacay: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Widget _buildLoginCard() {
     return _AuthCard(
       title: 'Welcome to',
@@ -138,17 +159,18 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
         child: Column(
           children: [
             _AuthTextField(
-              controller: _loginEmailController,
               label: 'Email',
               icon: Icons.alternate_email_rounded,
+              controller: _loginEmail,
               keyboardType: TextInputType.emailAddress,
             ),
             const SizedBox(height: 18),
-            _PasswordField(controller: _loginPasswordController),
+            _PasswordField(controller: _loginPassword),
             const SizedBox(height: 26),
             _SubmitButton(
-              label: _isLoading ? 'Please wait...' : 'Login',
-              onPressed: _isLoading ? null : () => _submit(_loginFormKey),
+              label: 'Login',
+              loading: _loading,
+              onPressed: _login,
             ),
           ],
         ),
@@ -165,29 +187,30 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
         child: Column(
           children: [
             _AuthTextField(
-              controller: _fullNameController,
               label: 'Full Name',
               icon: Icons.person_outline_rounded,
+              controller: _fullName,
             ),
             const SizedBox(height: 18),
             _AuthTextField(
-              controller: _usernameController,
               label: 'Username',
               icon: Icons.account_circle_outlined,
+              controller: _username,
             ),
             const SizedBox(height: 18),
             _AuthTextField(
-              controller: _registerEmailController,
               label: 'Email',
               icon: Icons.alternate_email_rounded,
+              controller: _regEmail,
               keyboardType: TextInputType.emailAddress,
             ),
             const SizedBox(height: 18),
-            _PasswordField(controller: _registerPasswordController),
+            _PasswordField(controller: _regPassword),
             const SizedBox(height: 26),
             _SubmitButton(
-              label: _isLoading ? 'Please wait...' : 'Register',
-              onPressed: _isLoading ? null : () => _submit(_registerFormKey),
+              label: 'Register',
+              loading: _loading,
+              onPressed: _register,
             ),
           ],
         ),
@@ -213,75 +236,71 @@ class _AuthBothScreensState extends State<AuthBothScreens> {
           ),
         ),
         child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 32,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Column(
-                      children: [
-                        const Icon(
-                          Icons.lock_outline_rounded,
-                          color: Colors.white,
-                          size: 48,
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Welcome',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 30,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Login or create an account',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Color(0xFFEAF2FF),
-                            fontSize: 15,
-                          ),
-                        ),
-                        const SizedBox(height: 30),
-                        SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(
-                              value: 'login',
-                              label: Text('Login'),
-                              icon: Icon(Icons.login_rounded),
-                            ),
-                            ButtonSegment(
-                              value: 'register',
-                              label: Text('Register'),
-                              icon: Icon(Icons.person_add_alt_1_rounded),
-                            ),
-                          ],
-                          selected: {_showRegister ? 'register' : 'login'},
-                          onSelectionChanged: (selection) {
-                            setState(() {
-                              _showRegister = selection.first == 'register';
-                            });
-                          },
-                          showSelectedIcon: false,
-                          expandedInsets: EdgeInsets.zero,
-                        ),
-                        const SizedBox(height: 20),
-                        _showRegister
-                            ? _buildRegisterCard()
-                            : _buildLoginCard(),
-                      ],
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 24,
+              vertical: 32,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.lock_outline_rounded,
+                      color: Colors.white,
+                      size: 48,
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Welcome',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Login or create an account',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Color(0xFFEAF2FF),
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 30),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(
+                          value: 'login',
+                          label: Text('Login'),
+                          icon: Icon(Icons.login_rounded),
+                        ),
+                        ButtonSegment(
+                          value: 'register',
+                          label: Text('Register'),
+                          icon: Icon(Icons.person_add_alt_1_rounded),
+                        ),
+                      ],
+                      selected: {_showRegister ? 'register' : 'login'},
+                      onSelectionChanged: _loading
+                          ? null
+                          : (selection) {
+                              setState(() {
+                                _showRegister = selection.first == 'register';
+                              });
+                            },
+                      showSelectedIcon: false,
+                      expandedInsets: EdgeInsets.zero,
+                    ),
+                    const SizedBox(height: 20),
+                    _showRegister ? _buildRegisterCard() : _buildLoginCard(),
+                  ],
                 ),
-              );
-            },
+              ),
+            ),
           ),
         ),
       ),
@@ -310,7 +329,7 @@ class _AuthCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF174EA6).withValues(alpha: 0.1),
+            color: const Color(0xFF174EA6).withOpacity(0.1),
             blurRadius: 28,
             offset: const Offset(0, 12),
           ),
@@ -351,15 +370,15 @@ class _AuthCard extends StatelessWidget {
 
 class _AuthTextField extends StatelessWidget {
   const _AuthTextField({
-    required this.controller,
     required this.label,
     required this.icon,
+    required this.controller,
     this.keyboardType,
   });
 
-  final TextEditingController controller;
   final String label;
   final IconData icon;
+  final TextEditingController controller;
   final TextInputType? keyboardType;
 
   @override
@@ -370,8 +389,13 @@ class _AuthTextField extends StatelessWidget {
       textInputAction: TextInputAction.next,
       decoration: _fieldDecoration(label: label, icon: icon),
       validator: (value) {
-        if (value == null || value.trim().isEmpty) {
+        final v = value?.trim() ?? '';
+        if (v.isEmpty) {
           return 'Please enter your $label';
+        }
+        if (keyboardType == TextInputType.emailAddress &&
+            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)) {
+          return 'Enter a valid email';
         }
         return null;
       },
@@ -383,6 +407,7 @@ class _PasswordField extends StatefulWidget {
   const _PasswordField({required this.controller});
 
   final TextEditingController controller;
+
   @override
   State<_PasswordField> createState() => _PasswordFieldState();
 }
@@ -396,27 +421,26 @@ class _PasswordFieldState extends State<_PasswordField> {
       controller: widget.controller,
       obscureText: _obscureText,
       textInputAction: TextInputAction.done,
-      decoration:
-          _fieldDecoration(
-            label: 'Password',
-            icon: Icons.lock_outline_rounded,
-          ).copyWith(
-            suffixIcon: IconButton(
-              tooltip: _obscureText ? 'Show password' : 'Hide password',
-              onPressed: () => setState(() => _obscureText = !_obscureText),
-              icon: Icon(
-                _obscureText
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-              ),
-            ),
+      decoration: _fieldDecoration(
+        label: 'Password',
+        icon: Icons.lock_outline_rounded,
+      ).copyWith(
+        suffixIcon: IconButton(
+          tooltip: _obscureText ? 'Show password' : 'Hide password',
+          onPressed: () => setState(() => _obscureText = !_obscureText),
+          icon: Icon(
+            _obscureText
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
           ),
+        ),
+      ),
       validator: (value) {
         if (value == null || value.isEmpty) {
           return 'Please enter your password';
         }
         if (value.length < 6) {
-          return 'Password must be at least 6 characters';
+          return 'Minimum 6 characters';
         }
         return null;
       },
@@ -449,10 +473,15 @@ InputDecoration _fieldDecoration({
 }
 
 class _SubmitButton extends StatelessWidget {
-  const _SubmitButton({required this.label, required this.onPressed});
+  const _SubmitButton({
+    required this.label,
+    required this.onPressed,
+    this.loading = false,
+  });
 
   final String label;
-  final VoidCallback? onPressed;
+  final VoidCallback onPressed;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -460,7 +489,7 @@ class _SubmitButton extends StatelessWidget {
       width: double.infinity,
       height: 52,
       child: FilledButton(
-        onPressed: onPressed,
+        onPressed: loading ? null : onPressed,
         style: FilledButton.styleFrom(
           backgroundColor: const Color(0xFF2563EB),
           foregroundColor: Colors.white,
@@ -468,10 +497,22 @@ class _SubmitButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
           ),
         ),
-        child: Text(
-          label,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
+        child: loading
+            ? const SizedBox(
+                height: 22,
+                width: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Colors.white,
+                ),
+              )
+            : Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
       ),
     );
   }
